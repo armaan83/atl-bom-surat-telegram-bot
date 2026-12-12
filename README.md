@@ -88,6 +88,28 @@ Optional (later upgrade, see below): `SERPAPI_API_KEY`.
 > which is **8 AM / 8 PM Atlanta in daylight time (Mar–Nov)** and 7 AM / 7 PM in winter.
 > To change times, edit the `cron:` lines in `.github/workflows/twice-daily.yml`.
 
+### Sending to multiple Telegram accounts
+
+Everyone on the recipient list gets every update, identically.
+
+1. Each person opens your bot in Telegram and taps **Start** (required — a bot
+   cannot message someone who hasn't started it; sends to them will fail and
+   the run log will flag that recipient position).
+2. You collect each person's chat ID: open
+   `https://api.telegram.org/bot<TOKEN>/getUpdates` — one `"chat": {"id": …}`
+   entry per person who messaged the bot (check `first_name`/`username` in the
+   JSON to tell them apart).
+3. Add all the IDs to the **`TELEGRAM_CHAT_ID`** secret, comma-separated, e.g.
+   `111222333,444555666,777888999` — or keep your own ID there and put the rest
+   in a second optional secret, `TELEGRAM_CHAT_IDS`. Negative IDs
+   (`-100…`) are group chats: adding the bot to a family group and listing
+   that one group ID also works, and everyone in the group sees the updates.
+4. **Remove someone:** delete their ID from the secret. If a run shows a
+   recipient failure in the Actions log, that account has blocked the bot or
+   never tapped Start — fix or remove that ID.
+
+IDs are never printed in logs or messages — only recipient positions (#1, #2…).
+
 ---
 
 ## How the flight prices work (honest version)
