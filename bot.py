@@ -777,10 +777,22 @@ def send_telegram(token, chat_id, text):
         headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8", "ignore"))
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8", "ignore"))
+    except urllib.error.HTTPError as e:
+        # Telegram puts the human-readable reason in the body
+        # (e.g. "Bad Request: chat not found", "Forbidden: bot can't initiate...").
+        # Surface only that description — never the URL, which contains the token.
+        detail = ""
+        try:
+            body = json.loads(e.read().decode("utf-8", "ignore"))
+            detail = body.get("description") or body.get("error") or ""
+        except Exception:
+            pass
+        raise RuntimeError(f"Telegram HTTP {e.code}: {detail or e.reason}") from None
     if not data.get("ok"):
-        raise RuntimeError(f"Telegram API error: {data}")
+        raise RuntimeError(f"Telegram API error: {data.get('description', data)}")
     return data
 
 
