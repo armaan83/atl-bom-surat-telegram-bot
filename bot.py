@@ -887,6 +887,26 @@ def build_messages(mode, mark_seen_enabled=True):
     return chunk_sections(sections), fresh
 
 
+def parse_chat_ids():
+    """Recipients from TELEGRAM_CHAT_ID and/or TELEGRAM_CHAT_IDS.
+
+    Each variable may hold one id or several separated by commas, semicolons
+    or whitespace (e.g. "111222333, 444555666, -1001234567890" for a group).
+    Duplicates are removed, order preserved. Chat ids are never logged."""
+    ids = []
+    for key in ("TELEGRAM_CHAT_ID", "TELEGRAM_CHAT_IDS"):
+        raw = os.environ.get(key, "")
+        for part in re.split(r"[\s,;]+", raw.strip()):
+            if not part:
+                continue
+            if not re.fullmatch(r"-?\d+", part):
+                log(f"[telegram] ignoring invalid chat id entry in {key}")
+                continue
+            if part not in ids:
+                ids.append(part)
+    return ids
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="ATL->BOM deals + Surat news Telegram bot")
     parser.add_argument("--mode", choices=["all", "flights", "oneway", "news", "test"], default="all")
@@ -895,10 +915,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
-    if not args.dry_run and (not token or not chat_id):
+    recipients = parse_chat_ids()
+    if not args.dry_run and (not token or not recipients):
         log(
-            "ERROR: TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID are not set.\n"
+            "ERROR: TELEGRAM_BOT_TOKEN and at least one chat id are not set.\n"
+            "Set TELEGRAM_CHAT_ID to one id, or several comma-separated ids\n"
+            "(or use TELEGRAM_CHAT_IDS) for multiple Telegram accounts.\n"
             "For local dry-run use:  python bot.py --dry-run\n"
             "On GitHub Actions add them under Settings > Secrets and variables > Actions. See README.md."
         )
@@ -914,14 +936,29 @@ def main(argv=None):
         log(f"[dry-run] {len(messages)} message(s), {len(fresh)} fresh headline(s) (not marked seen)")
         return 0
 
-    for m in messages:
-        send_telegram(token, chat_id, m)
-        log(f"[telegram] sent message ({len(m)} chars)")
+    successes, failures = 0, []
+    for idx, chat_id in enumerate(recipients, 1):
+        try:
+            for m in messages:
+                send_telegram(token, chat_id, m)
+            successes += 1
+            log(f"[telegram] sent {len(messages)} message(s) to recipient #{idx}")
+        except Exception as e:
+            # One recipient blocking the bot (or a wrong id) must not stop
+            # delivery to everyone else. Ids are never logged, only positions.
+            failures.append(idx)
+            log(f"[telegram] recipient #{idx} failed: {type(e).__name__}: {e}")
 
-    if fresh:
+    if fresh and successes:
         seen_path = os.environ.get("SEEN_FILE", ".state/seen.json")
         save_seen(seen_path, mark_seen(load_seen(seen_path), fresh))
         log(f"[news] marked {len(fresh)} headline(s) as seen")
+
+    if failures:
+        log(f"[telegram] WARNING: {len(failures)} of {len(recipients)} recipient(s) failed "
+            f"(positions {failures}). Common cause: that account has not tapped Start on the bot, "
+            f"or has blocked it. Remove/fix its chat id in the secrets.")
+        return 1
     return 0
 
 
