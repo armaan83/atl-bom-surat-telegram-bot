@@ -1,0 +1,86 @@
+name: Twice-daily ATL to Mumbai deals + Surat news
+
+# GitHub cron is UTC-only (no daylight-saving).
+#   12:00 UTC = 8:00 AM Atlanta (EDT, Mar-Nov) / 7:00 AM (EST, winter)
+#   00:00 UTC = 8:00 PM Atlanta (EDT, Mar-Nov) / 7:00 PM (EST, winter)
+on:
+  schedule:
+    - cron: "0 12 * * *"
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "What to send"
+        type: choice
+        options:
+          - all
+          - flights
+          - oneway
+          - news
+          - test
+        default: test
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-flight-news-bot
+  cancel-in-progress: false
+
+jobs:
+  send-update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v4
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Restore the seen-headlines cache from the previous run so the
+      # evening update does not repeat the morning headlines.
+      - uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: seen-news-${{ github.run_id }}
+          restore-keys: |
+            seen-news-
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Send Telegram update
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
+          # Optional repo variable (Settings > Secrets and variables > Variables):
+          # one-way 🚨 alert threshold in USD. Empty = bot default $550.
+          ONE_WAY_ALERT_PRICE_USD: ${{ vars.ONE_WAY_ALERT_PRICE_USD }}
+          # Optional repo variable: set to "skyscanner" to price flights via
+          # SerpApi's Skyscanner engine instead of Google Flights (needs SERPAPI_API_KEY).
+          FLIGHT_SOURCE: ${{ vars.FLIGHT_SOURCE }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::error::Missing TELEGRAM_BOT_TOKEN and/or TELEGRAM_CHAT_ID secret. See README.md setup steps 2-4."
+            exit 1
+          fi
+          MODE="${{ inputs.mode }}"
+          if [ -z "$MODE" ]; then MODE=all; fi
+          # Manual test runs (and any manual run) should not mark headlines
+          # as seen, so the next scheduled update still sends them.
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            python bot.py --mode "$MODE" --no-mark-seen
+          else
+            python bot.py --mode "$MODE"
+          fi
+
+      - name: Save seen-headlines cache
+        if: always() && hashFiles('.state/seen.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .state
+          key: seen-news-${{ github.run_id }}
