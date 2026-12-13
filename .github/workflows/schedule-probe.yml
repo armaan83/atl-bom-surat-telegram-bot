@@ -1,0 +1,23 @@
+# TEMPORARY DIAGNOSTIC — safe to delete once the real schedule is confirmed.
+#
+# Answers one question: does GitHub actually fire `schedule` for this repo?
+# It has no secrets, sends no Telegram messages, and only echoes the trigger.
+name: Schedule probe (temporary)
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Report which event fired
+        run: |
+          echo "event=${{ github.event_name }}"
+          echo "fired_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
