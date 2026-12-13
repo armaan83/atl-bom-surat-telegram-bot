@@ -12,7 +12,9 @@ Sends you a Telegram message **twice a day (10 AM & 10 PM Atlanta time)** with:
 4. **🌴 Gujarat** — Gujarat news (Google News + DeshGujarat)
 5. **🇮🇳 India** — top India headlines (Google News + Times of India + Indian Express)
 
-Runs in the cloud on **GitHub Actions** — your Mac does not need to be on.
+Runs in the cloud on **GitHub Actions** — the bot itself does not need your Mac
+to be on. (The optional fallback trigger in `scripts/fire-update.sh` does need
+a scheduler running somewhere; see the schedule note in step 4.)
 
 Example of what each flight line looks like:
 
@@ -82,12 +84,21 @@ Optional (later upgrade, see below): `SERPAPI_API_KEY`.
 2. Pick **“Twice-daily ATL to Mumbai deals + Surat news”** → **Run workflow** → mode `test` → Run.
    You should get an immediate Telegram ping: *“✅ Telegram bot connected.”*
 3. Run it again with mode `all` to see a full deals + news update.
-4. After that it runs itself on schedule. No further action needed.
+4. After that it runs itself — see the schedule note below. No further action needed.
 
-> Schedule note: the workflow runs at **10:00 AM and 10:00 PM Atlanta time**.
-> It uses GitHub's `timezone: "America/New_York"`, so daylight-saving changes are
-> handled automatically and the times stay exact year-round.
-> To change times, edit the `cron:` line in `.github/workflows/twice-daily.yml`.
+> **Schedule (two triggers, one update):**
+>
+> 1. GitHub's own `schedule` cron fires at **10:00 AM and 10:00 PM Atlanta
+>    time** (`timezone: "America/New_York"`, so daylight-saving is automatic).
+>    On a **free** plan this only works in a **public** repo, and GitHub still
+>    drops runs under load — measured here at 3 of 12 windows, each 3–4 h late.
+> 2. `scripts/fire-update.sh` is called by an external scheduler at **10:05**
+>    and **22:05** Atlanta. It checks whether GitHub's cron already covered the
+>    slot; if not, it dispatches the workflow itself.
+>
+> A duplicate-send guard in `bot.py` (`MIN_SEND_GAP_MINUTES`, default 360)
+> makes sure a slot never produces two updates, so both triggers can coexist.
+> To change the times, change both the `cron:` line and the external scheduler.
 
 ### Sending to multiple Telegram accounts
 
@@ -184,7 +195,7 @@ TELEGRAM_BOT_TOKEN=... TELEGRAM_CHAT_ID=... python bot.py --mode test
 |---|---|
 | No Telegram message after a run | Open the Actions run log. A missing-secret error means step 3 isn't done. Check the chat has **started** the bot (step 1.4). |
 | `test` mode works, `all` has no live flight prices | Google blocked the free scrape that run; you'll get fallback links. Add `SERPAPI_API_KEY` for reliable prices. |
-| Scheduled runs never appear | On a **free** GitHub plan, `schedule` only fires in **public** repos — that is why this repo is public (no secrets are committed, so nothing leaks). A private repo gets manual runs only. |
+| Scheduled runs never appear | On a **free** GitHub plan, `schedule` only fires in **public** repos — that is why this repo is public (no secrets are committed, so nothing leaks). A private repo gets manual runs only. Even in a public repo GitHub drops runs, so the external scheduler in step 4 is what guarantees delivery. |
 | Scheduled runs stopped after ~2 months | GitHub auto-disables scheduled workflows in inactive public repos after 60 days. Push any commit, or re-enable in the Actions tab. |
 | Wrong Telegram chat | Re-check `TELEGRAM_CHAT_ID` from `getUpdates` — group chats have negative IDs. |
 
@@ -193,6 +204,7 @@ TELEGRAM_BOT_TOKEN=... TELEGRAM_CHAT_ID=... python bot.py --mode test
 | File | Purpose |
 |---|---|
 | `bot.py` | All logic: flights, news, Telegram send, de-duplication |
-| `.github/workflows/twice-daily.yml` | Twice-daily cloud schedule + manual test runs |
+| `.github/workflows/twice-daily.yml` | The update workflow: GitHub's 10 AM / 10 PM cron + manual runs |
+| `scripts/fire-update.sh` | External fallback trigger — checks whether GitHub's cron missed the slot, dispatches if so |
 | `requirements.txt` | `fast-flights` scraper dependency |
 | `.env.example` | Secret names to configure |
