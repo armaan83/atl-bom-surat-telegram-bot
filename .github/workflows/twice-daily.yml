@@ -56,6 +56,9 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # Optional second secret for more recipients (comma-separated chat ids).
+          # TELEGRAM_CHAT_ID itself also accepts several comma-separated ids.
+          TELEGRAM_CHAT_IDS: ${{ secrets.TELEGRAM_CHAT_IDS }}
           SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
           # Optional repo variable (Settings > Secrets and variables > Variables):
           # one-way 🚨 alert threshold in USD. Empty = bot default $550.
@@ -64,8 +67,8 @@ jobs:
           # SerpApi's Skyscanner engine instead of Google Flights (needs SERPAPI_API_KEY).
           FLIGHT_SOURCE: ${{ vars.FLIGHT_SOURCE }}
         run: |
-          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
-            echo "::error::Missing TELEGRAM_BOT_TOKEN and/or TELEGRAM_CHAT_ID secret. See README.md setup steps 2-4."
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || { [ -z "$TELEGRAM_CHAT_ID" ] && [ -z "$TELEGRAM_CHAT_IDS" ]; }; then
+            echo "::error::Missing TELEGRAM_BOT_TOKEN and/or TELEGRAM_CHAT_ID(S) secret. See README.md setup steps 2-4."
             exit 1
           fi
           MODE="${{ inputs.mode }}"
