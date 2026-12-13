@@ -3,6 +3,13 @@ name: Twice-daily ATL to Mumbai deals + Surat news
 # 10:00 AM and 10:00 PM Atlanta time, year-round.
 # The `timezone` key means Atlanta's daylight-saving switch is handled for us:
 # no manual UTC re-pointing every March/November.
+#
+# TWO triggers, so one missed slot still delivers:
+#   1. GitHub's own `schedule` cron below (needs a public repo on the free
+#      plan; measured unreliable — GitHub drops runs under load).
+#   2. An external scheduler POSTing workflow_dispatch a few minutes later.
+#      The duplicate-send guard in bot.py (MIN_SEND_GAP_MINUTES) makes sure
+#      you only ever get one update per slot.
 on:
   schedule:
     - cron: "0 10,22 * * *"
@@ -20,6 +27,11 @@ on:
           - test
         default: test
         required: true
+      mark_seen:
+        description: "Mark the headlines in this run as already sent (real updates should be true; manual previews can stay false)"
+        type: boolean
+        default: false
+        required: false
 
 permissions:
   contents: read
@@ -73,16 +85,17 @@ jobs:
           fi
           MODE="${{ inputs.mode }}"
           if [ -z "$MODE" ]; then MODE=all; fi
-          # Manual test runs (and any manual run) should not mark headlines
-          # as seen, so the next scheduled update still sends them.
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          # Manual preview runs must not consume headlines (so the next real
+          # update still sends them). Scheduled runs, and dispatches that pass
+          # mark_seen=true (the external 10 AM / 10 PM scheduler), do consume.
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mark_seen }}" != "true" ]; then
             python bot.py --mode "$MODE" --no-mark-seen
           else
             python bot.py --mode "$MODE"
           fi
 
       - name: Save seen-headlines cache
-        if: always() && hashFiles('.state/seen.json') != ''
+        if: always() && (hashFiles('.state/seen.json') != '' || hashFiles('.state/last_send.json') != '')
         uses: actions/cache/save@v4
         with:
           path: .state

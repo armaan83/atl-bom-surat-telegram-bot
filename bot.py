@@ -919,11 +919,39 @@ def parse_chat_ids():
     return ids
 
 
+def read_last_send(path):
+    """UTC datetime of the last full update, or None.
+
+    Fails open: any missing/corrupt file means "no recent send", so a broken
+    state file can only ever cause a duplicate, never a missed update.
+    """
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return datetime.fromisoformat(json.load(fh)["sent_at"])
+    except Exception:
+        return None
+
+
+def write_last_send(path):
+    """Record that a full update was just delivered (best effort)."""
+    try:
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"sent_at": datetime.now(timezone.utc).isoformat()}, fh)
+    except Exception as e:
+        log(f"[guard] could not write {path} ({type(e).__name__}: {e}); "
+            f"the next run may re-send the update")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="ATL->BOM deals + Surat news Telegram bot")
     parser.add_argument("--mode", choices=["all", "flights", "oneway", "news", "test"], default="all")
     parser.add_argument("--dry-run", action="store_true", help="Print message(s) instead of sending")
     parser.add_argument("--no-mark-seen", action="store_true", help="Do not update the news de-duplication cache")
+    parser.add_argument("--force", action="store_true",
+                        help="Send even if a full update went out within MIN_SEND_GAP_MINUTES")
     args = parser.parse_args(argv)
 
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
@@ -939,6 +967,25 @@ def main(argv=None):
         return 2
 
     mark_seen_enabled = not (args.dry_run or args.no_mark_seen)
+
+    # Duplicate-send guard. More than one trigger can target the same slot —
+    # GitHub's own `schedule` cron (which fires late, sometimes hours, on a
+    # free plan) plus the external scheduler that calls workflow_dispatch.
+    # If a full update already went out recently, skip rather than send the
+    # same content twice. `test` pings and --dry-run are never blocked.
+    if not args.dry_run and not args.force and args.mode != "test":
+        gap_min = int(os.environ.get("MIN_SEND_GAP_MINUTES", "360"))
+        last = read_last_send(os.environ.get("LAST_SEND_FILE", ".state/last_send.json"))
+        if last is not None:
+            ago = datetime.now(timezone.utc) - last
+            if ago < timedelta(minutes=gap_min):
+                log(
+                    f"[guard] a full update already went out "
+                    f"{int(ago.total_seconds() // 60)} min ago (gap {gap_min} min) — "
+                    f"skipping so you do not get a duplicate. Use --force to send anyway."
+                )
+                return 0
+
     messages, fresh = build_messages(args.mode, mark_seen_enabled=mark_seen_enabled)
 
     if args.dry_run:
@@ -960,6 +1007,11 @@ def main(argv=None):
             # delivery to everyone else. Ids are never logged, only positions.
             failures.append(idx)
             log(f"[telegram] recipient #{idx} failed: {type(e).__name__}: {e}")
+
+    if successes and args.mode != "test":
+        # Remember the send so a second trigger firing for the same slot is
+        # suppressed by the guard above (test pings are not full updates).
+        write_last_send(os.environ.get("LAST_SEND_FILE", ".state/last_send.json"))
 
     if fresh and successes:
         seen_path = os.environ.get("SEEN_FILE", ".state/seen.json")
