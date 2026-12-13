@@ -862,9 +862,9 @@ def footer_section(include_prices=True):
     if include_prices:
         return (
             f"<i>Prices checked {now.strftime('%I:%M %p ET')}. Fares change — always confirm at the link before booking. "
-            f"Sent ~8 AM &amp; 8 PM Atlanta time.</i>"
+            f"Sent 10 AM &amp; 10 PM Atlanta time.</i>"
         )
-    return "<i>Sent ~8 AM &amp; 8 PM Atlanta time.</i>"
+    return "<i>Sent 10 AM &amp; 10 PM Atlanta time.</i>"
 
 
 def build_messages(mode, mark_seen_enabled=True):

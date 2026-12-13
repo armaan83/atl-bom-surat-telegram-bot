@@ -1,12 +1,12 @@
 name: Twice-daily ATL to Mumbai deals + Surat news
 
-# GitHub cron is UTC-only (no daylight-saving).
-#   12:00 UTC = 8:00 AM Atlanta (EDT, Mar-Nov) / 7:00 AM (EST, winter)
-#   00:00 UTC = 8:00 PM Atlanta (EDT, Mar-Nov) / 7:00 PM (EST, winter)
+# 10:00 AM and 10:00 PM Atlanta time, year-round.
+# The `timezone` key means Atlanta's daylight-saving switch is handled for us:
+# no manual UTC re-pointing every March/November.
 on:
   schedule:
-    - cron: "0 12 * * *"
-    - cron: "0 0 * * *"
+    - cron: "0 10,22 * * *"
+      timezone: "America/New_York"
   workflow_dispatch:
     inputs:
       mode:

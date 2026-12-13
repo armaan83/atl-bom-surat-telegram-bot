@@ -1,6 +1,6 @@
 # ✈️🗞️ ATL → Mumbai deals + Surat news — Telegram bot (twice daily)
 
-Sends you a Telegram message **twice a day (~8 AM & ~8 PM Atlanta time)** with:
+Sends you a Telegram message **twice a day (10 AM & 10 PM Atlanta time)** with:
 
 1. **Cheapest 3 flight deals** — Atlanta (ATL) → Mumbai (BOM), round-trip economy.
    Searches several departure windows across the next ~6 months ("cheapest anytime"),
@@ -84,9 +84,10 @@ Optional (later upgrade, see below): `SERPAPI_API_KEY`.
 3. Run it again with mode `all` to see a full deals + news update.
 4. After that it runs itself on schedule. No further action needed.
 
-> Schedule note: GitHub cron is UTC. The workflow uses `12:00` and `00:00` UTC,
-> which is **8 AM / 8 PM Atlanta in daylight time (Mar–Nov)** and 7 AM / 7 PM in winter.
-> To change times, edit the `cron:` lines in `.github/workflows/twice-daily.yml`.
+> Schedule note: the workflow runs at **10:00 AM and 10:00 PM Atlanta time**.
+> It uses GitHub's `timezone: "America/New_York"`, so daylight-saving changes are
+> handled automatically and the times stay exact year-round.
+> To change times, edit the `cron:` line in `.github/workflows/twice-daily.yml`.
 
 ### Sending to multiple Telegram accounts
 
@@ -183,8 +184,8 @@ TELEGRAM_BOT_TOKEN=... TELEGRAM_CHAT_ID=... python bot.py --mode test
 |---|---|
 | No Telegram message after a run | Open the Actions run log. A missing-secret error means step 3 isn't done. Check the chat has **started** the bot (step 1.4). |
 | `test` mode works, `all` has no live flight prices | Google blocked the free scrape that run; you'll get fallback links. Add `SERPAPI_API_KEY` for reliable prices. |
-| Scheduled runs stopped after ~2 months | GitHub auto-disables scheduled workflows in inactive **public** repos after 60 days. Use a private repo (recommended, keeps secrets safest) or push any commit / re-enable in the Actions tab. |
-| Times are an hour off in winter | Expected (UTC cron vs. Atlanta EST). Adjust the `cron:` lines by one hour if you want exact 8/8 year-round. |
+| Scheduled runs never appear | On a **free** GitHub plan, `schedule` only fires in **public** repos — that is why this repo is public (no secrets are committed, so nothing leaks). A private repo gets manual runs only. |
+| Scheduled runs stopped after ~2 months | GitHub auto-disables scheduled workflows in inactive public repos after 60 days. Push any commit, or re-enable in the Actions tab. |
 | Wrong Telegram chat | Re-check `TELEGRAM_CHAT_ID` from `getUpdates` — group chats have negative IDs. |
 
 ## Files
